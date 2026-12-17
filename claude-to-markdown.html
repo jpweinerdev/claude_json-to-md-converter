@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude JSON zu Markdown Konverter</title>
+  <style>
+    /* Design-Tokens: Warmes, an Claude angelehntes Farbschema mit automatischem Dark Mode */
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --surface-subtle: #f3f1ea;
+      --border: #e5e2d9;
+      --border-strong: #d1ccc0;
+      --text: #1f1e1d;
+      --text-muted: #66635c;
+      --accent: #c96442;
+      --accent-hover: #b35334;
+      --accent-soft: #f9ebe6;
+      --danger: #b42318;
+      --danger-bg: #fef3f2;
+      --danger-border: #fecdca;
+      --success: #067647;
+      --success-bg: #ecfdf3;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --shadow-md: 0 6px 20px rgba(31, 30, 29, 0.08);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #181715;
+        --surface: #22211e;
+        --surface-subtle: #2b2926;
+        --border: #383530;
+        --border-strong: #4e4a43;
+        --text: #f3f1ea;
+        --text-muted: #a6a29a;
+        --accent: #d97757;
+        --accent-hover: #e58a6c;
+        --accent-soft: rgba(217, 119, 87, 0.14);
+        --danger: #f97066;
+        --danger-bg: rgba(180, 35, 24, 0.18);
+        --danger-border: rgba(249, 112, 102, 0.35);
+        --success: #47cd89;
+        --success-bg: rgba(6, 118, 71, 0.2);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+        --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    /* Header */
+    header {
+      margin-bottom: 1.75rem;
+    }
+
+    .badge-local {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.45rem;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      margin: 0;
+      font-size: 0.98rem;
+      max-width: 68ch;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      background: var(--surface);
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 2.75rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone.dragover {
+      transform: scale(1.005);
+    }
+
+    .dropzone-icon {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 0.9rem;
+      color: var(--accent);
+    }
+
+    .dropzone-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin: 0 0 0.35rem;
+    }
+
+    .dropzone-hint {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin: 0 0 1.1rem;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 500;
+      padding: 0.55rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: var(--surface-subtle);
+      border-color: var(--text-muted);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-sm {
+      padding: 0.4rem 0.72rem;
+      font-size: 0.83rem;
+    }
+
+    .btn-icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    /* Fehlermeldung */
+    .alert {
+      display: none;
+      margin-top: 1.25rem;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--danger-border);
+      background: var(--danger-bg);
+      color: var(--danger);
+      font-size: 0.92rem;
+    }
+
+    .alert.visible {
+      display: block;
+    }
+
+    /* Ergebnis-Bereich */
+    .workspace {
+      display: none;
+      margin-top: 1.5rem;
+    }
+
+    .workspace.visible {
+      display: block;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 1.15rem;
+    }
+
+    /* Datei-Info & Statistik */
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+    }
+
+    .file-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 0;
+    }
+
+    .file-name {
+      font-weight: 600;
+      font-size: 0.98rem;
+      word-break: break-all;
+    }
+
+    .stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem 1.15rem;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .stats-row strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Optionen */
+    .options-panel {
+      padding: 1rem 1.25rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem 1.5rem;
+      align-items: center;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.88rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Aktions- & Suchleiste */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 1.25rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface-subtle);
+      border-bottom-left-radius: var(--radius);
+      border-bottom-right-radius: var(--radius);
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1 1 260px;
+      max-width: 420px;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 0.52rem 0.85rem 0.52rem 2.2rem;
+      font-family: inherit;
+      font-size: 0.9rem;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 0.7rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    /* Liste der Konversationen */
+    .list-header {
+      padding: 0.75rem 1.25rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .conv-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .conv-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1rem;
+      padding: 0.95rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      transition: background-color 0.12s ease;
+    }
+
+    .conv-item:last-child {
+      border-bottom: none;
+    }
+
+    .conv-item:hover {
+      background: var(--surface-subtle);
+    }
+
+    .conv-info {
+      min-width: 0;
+      flex: 1 1 280px;
+    }
+
+    .conv-title {
+      font-weight: 600;
+      font-size: 0.96rem;
+      margin: 0 0 0.2rem;
+      word-break: break-word;
+    }
+
+    .conv-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.9rem;
+    }
+
+    .conv-filename {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      opacity: 0.85;
+    }
+
+    .conv-buttons {
+      display: flex;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+
+    .empty-state {
+      padding: 2.25rem 1.25rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* Vorschau-Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 17, 15, 0.55);
+      backdrop-filter: blur(2px);
+      z-index: 1000;
+      padding: 1.25rem;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      width: 100%;
+      max-width: 820px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .modal-title {
+      font-weight: 600;
+      font-size: 1rem;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .modal-body {
+      padding: 1rem 1.25rem;
+      overflow: auto;
+      background: var(--surface-subtle);
+      flex: 1;
+    }
+
+    .modal-pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+    }
+
+    .modal-footer {
+      padding: 0.85rem 1.25rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      background: var(--text);
+      color: var(--bg);
+      padding: 0.65rem 1rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 1100;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    footer {
+      margin-top: 2.25rem;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        padding: 1.25rem 0.9rem 3rem;
+      }
+      .conv-buttons {
+        width: 100%;
+      }
+      .conv-buttons .btn {
+        flex: 1;
+      }
+      .download-actions {
+        width: 100%;
+      }
+      .download-actions .btn {
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge-local">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        100 % lokal &amp; offline im Browser
+      </div>
+      <h1>Claude JSON zu Markdown</h1>
+      <p class="subtitle">
+        Wandle deine exportierte <code>conversations.json</code>-Datei aus Claude direkt im Browser in saubere Markdown-Dateien um. Alle Daten bleiben ausschließlich auf deinem Gerät und werden nirgendwo hochgeladen.
+      </p>
+    </header>
+
+    <!-- Drag-and-Drop-Bereich -->
+    <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="JSON-Datei ablegen oder auswählen">
+      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <p class="dropzone-title">conversations.json hier ablegen</p>
+      <p class="dropzone-hint">oder klicken, um eine JSON-Datei vom Computer auszuwählen</p>
+      <button type="button" class="btn btn-primary" id="selectFileBtn">Datei auswählen</button>
+      <input type="file" id="fileInput" accept=".json,application/json" hidden>
+    </div>
+
+    <!-- Fehlermeldung -->
+    <div id="errorBox" class="alert" role="alert"></div>
+
+    <!-- Arbeitsbereich nach erfolgreichem Laden -->
+    <main id="workspace" class="workspace">
+      <section class="card">
+        <div class="summary-bar">
+          <div class="file-meta">
+            <span class="file-name" id="loadedFileName">conversations.json</span>
+            <div class="stats-row">
+              <span>Größe: <strong id="statSize">0 KB</strong></span>
+              <span>Konversationen: <strong id="statConvs">0</strong></span>
+              <span>Nachrichten gesamt: <strong id="statMessages">0</strong></span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm" id="resetBtn">Andere Datei laden</button>
+        </div>
+
+        <div class="options-panel">
+          <label class="checkbox-label">
+            <input type="checkbox" id="optTimestamps" checked>
+            Zeitstempel einbeziehen
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="optFrontmatter" checked>
+            YAML-Frontmatter hinzufügen
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="optExtras" checked>
+            „Thinking“-Blöcke &amp; Tool-Aufrufe einbeziehen
+          </label>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="searchInput" class="search-input" placeholder="Nach Titel oder Inhalt filtern...">
+          </div>
+          <div class="download-actions">
+            <button type="button" class="btn" id="downloadCombinedBtn">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="12" y1="18" x2="12" y2="12"></line>
+                <polyline points="9 15 12 18 15 15"></polyline>
+              </svg>
+              Alles als .md
+            </button>
+            <button type="button" class="btn btn-primary" id="downloadZipBtn">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Alle als ZIP
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="list-header">
+          <span>Konversationen</span>
+          <span id="filteredCount">0 angezeigt</span>
+        </div>
+        <ul id="convList" class="conv-list"></ul>
+        <div id="emptyState" class="empty-state" style="display: none;">
+          Keine Konversationen entsprechen deinem Filter.
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Orientiert am Konverter-Muster von Simon Willison („Convert Claude JSON to Markdown“). Keine externen Skripte, kein Tracking, vollständig offline nutzbar.
+    </footer>
+  </div>
+
+  <!-- Vorschau-Modal -->
+  <div id="previewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Vorschau</h2>
+        <button type="button" class="btn btn-sm" id="closeModalBtn" aria-label="Vorschau schließen">Schließen</button>
+      </div>
+      <div class="modal-body">
+        <pre id="modalPre" class="modal-pre"></pre>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="copyModalBtn">Markdown kopieren</button>
+        <button type="button" class="btn btn-primary" id="downloadModalBtn">.md laden</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Anwendungszustand
+      const state = {
+        fileName: "",
+        fileSize: 0,
+        conversations: [],
+        filteredIndices: [],
+        activeModalConvIndex: null
+      };
+
+      // DOM-Elemente
+      const dropzone = document.getElementById("dropzone");
+      const fileInput = document.getElementById("fileInput");
+      const selectFileBtn = document.getElementById("selectFileBtn");
+      const errorBox = document.getElementById("errorBox");
+      const workspace = document.getElementById("workspace");
+      const loadedFileName = document.getElementById("loadedFileName");
+      const statSize = document.getElementById("statSize");
+      const statConvs = document.getElementById("statConvs");
+      const statMessages = document.getElementById("statMessages");
+      const resetBtn = document.getElementById("resetBtn");
+      const optTimestamps = document.getElementById("optTimestamps");
+      const optFrontmatter = document.getElementById("optFrontmatter");
+      const optExtras = document.getElementById("optExtras");
+      const searchInput = document.getElementById("searchInput");
+      const downloadCombinedBtn = document.getElementById("downloadCombinedBtn");
+      const downloadZipBtn = document.getElementById("downloadZipBtn");
+      const convList = document.getElementById("convList");
+      const filteredCount = document.getElementById("filteredCount");
+      const emptyState = document.getElementById("emptyState");
+
+      // Modal-Elemente
+      const previewModal = document.getElementById("previewModal");
+      const modalTitle = document.getElementById("modalTitle");
+      const modalPre = document.getElementById("modalPre");
+      const closeModalBtn = document.getElementById("closeModalBtn");
+      const copyModalBtn = document.getElementById("copyModalBtn");
+      const downloadModalBtn = document.getElementById("downloadModalBtn");
+      const toast = document.getElementById("toast");
+
+      let toastTimer = null;
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove("show");
+        }, 2400);
+      }
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.classList.add("visible");
+      }
+
+      function clearError() {
+        errorBox.textContent = "";
+        errorBox.classList.remove("visible");
+      }
+
+      function formatBytes(bytes) {
+        if (bytes === 0) return "0 B";
+        const k = 1024;
+        const sizes = ["B", "KB", "MB", "GB"];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(i === 0 ? 0 : 1)) + " " + sizes[i];
+      }
+
+      function formatDateShort(isoString) {
+        if (!isoString) return "Unbekanntes Datum";
+        const d = new Date(isoString);
+        if (isNaN(d.getTime())) return isoString;
+        return d.toLocaleDateString("de-DE", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        });
+      }
+
+      function formatTimestamp(isoString) {
+        if (!isoString) return "";
+        const d = new Date(isoString);
+        if (isNaN(d.getTime())) return isoString;
+        return d.toLocaleString("de-DE", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+      }
+
+      function getDatePrefix(isoString) {
+        if (!isoString) return "ohne-datum";
+        const d = new Date(isoString);
+        if (isNaN(d.getTime())) return "ohne-datum";
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      // Bereinigt Titel für sichere Dateinamen (inkl. Umlaute)
+      function slugifyFilename(title, createdAt, index) {
+        const prefix = getDatePrefix(createdAt);
+        let slug = (title || `konversation-${index + 1}`)
+          .toLowerCase()
+          .replace(/ä/g, "ae")
+          .replace(/ö/g, "oe")
+          .replace(/ü/g, "ue")
+          .replace(/ß/g, "ss")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 72);
+
+        if (!slug) slug = `konversation-${index + 1}`;
+        return `${prefix}_${slug}.md`;
+      }
+
+      function escapeYamlString(str) {
+        return '"' + String(str || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ") + '"';
+      }
+
+      function getOptions() {
+        return {
+          timestamps: optTimestamps.checked,
+          frontmatter: optFrontmatter.checked,
+          extras: optExtras.checked
+        };
+      }
+
+      // Extrahiert den Inhalt einer einzelnen Nachricht (text oder content-Array)
+      function formatMessageBody(msg, includeExtras) {
+        const parts = [];
+
+        if (Array.isArray(msg.content) && msg.content.length > 0) {
+          for (const block of msg.content) {
+            if (!block || typeof block !== "object") continue;
+            const type = block.type;
+
+            if (type === "text" && typeof block.text === "string" && block.text.trim()) {
+              parts.push(block.text.trim());
+            } else if (type === "thinking" && includeExtras) {
+              const thinkingText = (block.thinking || block.text || "").trim();
+              if (thinkingText) {
+                parts.push(
+                  `<details>\n<summary>Thinking</summary>\n\n${thinkingText}\n\n</details>`
+                );
+              }
+            } else if (type === "tool_use" && includeExtras) {
+              const toolName = block.name || "tool";
+              const inputStr = block.input !== undefined ? JSON.stringify(block.input, null, 2) : "";
+              parts.push(
+                `<details>\n<summary>Tool-Aufruf: ${toolName}</summary>\n\n\`\`\`json\n${inputStr}\n\`\`\`\n\n</details>`
+              );
+            } else if (type === "tool_result" && includeExtras) {
+              let resultText = "";
+              if (typeof block.content === "string") {
+                resultText = block.content;
+              } else if (Array.isArray(block.content)) {
+                resultText = block.content
+                  .map((c) => (typeof c === "string" ? c : c.text || JSON.stringify(c)))
+                  .join("\n");
+              } else if (block.content !== undefined) {
+                resultText = JSON.stringify(block.content, null, 2);
+              }
+              if (resultText.trim()) {
+                parts.push(
+                  `<details>\n<summary>Tool-Ergebnis</summary>\n\n\`\`\`\n${resultText.trim()}\n\`\`\`\n\n</details>`
+                );
+              }
+            }
+          }
+        }
+
+        // Fallback auf msg.text, falls kein content-Array vorhanden oder leer
+        if (parts.length === 0 && typeof msg.text === "string" && msg.text.trim()) {
+          parts.push(msg.text.trim());
+        }
+
+        return parts.join("\n\n");
+      }
+
+      // Wandelt eine einzelne Konversation in Markdown um
+      function convertConversationToMarkdown(conv, options) {
+        const title = (conv.name && conv.name.trim()) ? conv.name.trim() : "Unbenannte Konversation";
+        const lines = [];
+
+        if (options.frontmatter) {
+          lines.push("---");
+          lines.push(`title: ${escapeYamlString(title)}`);
+          if (conv.created_at) lines.push(`created_at: ${conv.created_at}`);
+          if (conv.updated_at) lines.push(`updated_at: ${conv.updated_at}`);
+          if (conv.uuid) lines.push(`uuid: ${conv.uuid}`);
+          lines.push("---");
+          lines.push("");
+        }
+
+        lines.push(`# ${title}`);
+        lines.push("");
+
+        if (conv.created_at && !options.frontmatter && options.timestamps) {
+          lines.push(`*Erstellt am: ${formatTimestamp(conv.created_at)}*`);
+          lines.push("");
+        }
+
+        const messages = Array.isArray(conv.chat_messages) ? conv.chat_messages : [];
+        for (const msg of messages) {
+          const senderRaw = (msg.sender || "").toLowerCase();
+          const role = senderRaw === "human" ? "Human" : senderRaw === "assistant" ? "Claude" : (msg.sender || "Nachricht");
+          const heading = (options.timestamps && msg.created_at)
+            ? `## ${role} (${formatTimestamp(msg.created_at)})`
+            : `## ${role}`;
+
+          const body = formatMessageBody(msg, options.extras);
+          lines.push(heading);
+          lines.push("");
+          lines.push(body || "*(kein Textinhalt)*");
+          lines.push("");
+        }
+
+        return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+      }
+
+      // Hilfstext für Volltextsuche
+      function buildSearchableText(conv) {
+        const chunks = [conv.name || ""];
+        const messages = Array.isArray(conv.chat_messages) ? conv.chat_messages : [];
+        for (const msg of messages) {
+          if (typeof msg.text === "string") chunks.push(msg.text);
+          if (Array.isArray(msg.content)) {
+            for (const b of msg.content) {
+              if (b && typeof b.text === "string") chunks.push(b.text);
+            }
+          }
+        }
+        return chunks.join(" ").toLowerCase();
+      }
+
+      // Eindeutige Dateinamen für ZIP sicherstellen
+      function getUniqueFilenames(conversations) {
+        const seen = new Map();
+        return conversations.map((conv, idx) => {
+          let base = slugifyFilename(conv.name, conv.created_at, idx);
+          if (!seen.has(base)) {
+            seen.set(base, 1);
+            return base;
+          }
+          const count = seen.get(base);
+          seen.set(base, count + 1);
+          return base.replace(/\.md$/, `-${count}.md`);
+        });
+      }
+
+      // Datei-Download auslösen
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // Zero-Dependency Pure-JS ZIP-Builder (Store-Methode + CRC32)
+      const crcTable = (function () {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let j = 0; j < 8; j++) {
+            c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function crc32(bytes) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function createZipBlob(files) {
+        const encoder = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const file of files) {
+          const nameBytes = encoder.encode(file.name);
+          const dataBytes = encoder.encode(file.content);
+          const crc = crc32(dataBytes);
+
+          // Local File Header (30 Bytes + Dateiname)
+          const localHeader = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(localHeader.buffer);
+          lv.setUint32(0, 0x04034b50, true); // Signatur
+          lv.setUint16(4, 20, true);         // Version needed
+          lv.setUint16(6, 0x0800, true);     // UTF-8 Flag
+          lv.setUint16(8, 0, true);          // Methode: Store (0)
+          lv.setUint16(10, 0, true);         // Zeit
+          lv.setUint16(12, 0x5421, true);    // Datum
+          lv.setUint32(14, crc, true);       // CRC-32
+          lv.setUint32(18, dataBytes.length, true); // Komprimierte Größe
+          lv.setUint32(22, dataBytes.length, true); // Unkomprimierte Größe
+          lv.setUint16(26, nameBytes.length, true); // Länge Dateiname
+          lv.setUint16(28, 0, true);         // Extra field length
+          localHeader.set(nameBytes, 30);
+
+          localParts.push(localHeader, dataBytes);
+
+          // Central Directory File Header (46 Bytes + Dateiname)
+          const centralHeader = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(centralHeader.buffer);
+          cv.setUint32(0, 0x02014b50, true); // Signatur
+          cv.setUint16(4, 20, true);         // Version made by
+          cv.setUint16(6, 20, true);         // Version needed
+          cv.setUint16(8, 0x0800, true);     // UTF-8 Flag
+          cv.setUint16(10, 0, true);         // Methode: Store
+          cv.setUint16(12, 0, true);         // Zeit
+          cv.setUint16(14, 0x5421, true);    // Datum
+          cv.setUint32(16, crc, true);       // CRC-32
+          cv.setUint32(20, dataBytes.length, true);
+          cv.setUint32(24, dataBytes.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);         // Extra length
+          cv.setUint16(32, 0, true);         // Comment length
+          cv.setUint16(34, 0, true);         // Disk number
+          cv.setUint16(36, 0, true);         // Internal attrs
+          cv.setUint32(38, 0, true);         // External attrs
+          cv.setUint32(42, offset, true);    // Relativer Offset
+          centralHeader.set(nameBytes, 46);
+
+          centralParts.push(centralHeader);
+          offset += localHeader.length + dataBytes.length;
+        }
+
+        const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+        const endRecord = new Uint8Array(22);
+        const ev = new DataView(endRecord.buffer);
+        ev.setUint32(0, 0x06054b50, true); // End of Central Directory
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, endRecord], { type: "application/zip" });
+      }
+
+      // Liste rendern
+      function renderList() {
+        const query = searchInput.value.trim().toLowerCase();
+        const uniqueNames = getUniqueFilenames(state.conversations);
+
+        state.filteredIndices = [];
+        for (let i = 0; i < state.conversations.length; i++) {
+          const conv = state.conversations[i];
+          if (!query || conv._searchText.includes(query)) {
+            state.filteredIndices.push(i);
+          }
+        }
+
+        convList.innerHTML = "";
+        filteredCount.textContent = `${state.filteredIndices.length} von ${state.conversations.length} angezeigt`;
+
+        if (state.filteredIndices.length === 0) {
+          emptyState.style.display = "block";
+          return;
+        }
+        emptyState.style.display = "none";
+
+        const frag = document.createDocumentFragment();
+        for (const idx of state.filteredIndices) {
+          const conv = state.conversations[idx];
+          const msgCount = Array.isArray(conv.chat_messages) ? conv.chat_messages.length : 0;
+          const li = document.createElement("li");
+          li.className = "conv-item";
+
+          const info = document.createElement("div");
+          info.className = "conv-info";
+
+          const titleEl = document.createElement("p");
+          titleEl.className = "conv-title";
+          titleEl.textContent = (conv.name && conv.name.trim()) ? conv.name.trim() : "Unbenannte Konversation";
+
+          const meta = document.createElement("div");
+          meta.className = "conv-meta";
+          meta.innerHTML = `
+            <span>${formatDateShort(conv.created_at)}</span>
+            <span>${msgCount} ${msgCount === 1 ? "Nachricht" : "Nachrichten"}</span>
+            <span class="conv-filename">${uniqueNames[idx]}</span>
+          `;
+
+          info.appendChild(titleEl);
+          info.appendChild(meta);
+
+          const btns = document.createElement("div");
+          btns.className = "conv-buttons";
+
+          const previewBtn = document.createElement("button");
+          previewBtn.type = "button";
+          previewBtn.className = "btn btn-sm";
+          previewBtn.textContent = "Vorschau";
+          previewBtn.addEventListener("click", () => openPreview(idx));
+
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button";
+          dlBtn.className = "btn btn-sm btn-primary";
+          dlBtn.textContent = ".md laden";
+          dlBtn.addEventListener("click", () => {
+            const md = convertConversationToMarkdown(conv, getOptions());
+            triggerDownload(new Blob([md], { type: "text/markdown;charset=utf-8" }), uniqueNames[idx]);
+          });
+
+          btns.appendChild(previewBtn);
+          btns.appendChild(dlBtn);
+
+          li.appendChild(info);
+          li.appendChild(btns);
+          frag.appendChild(li);
+        }
+
+        convList.appendChild(frag);
+      }
+
+      function openPreview(idx) {
+        const conv = state.conversations[idx];
+        const uniqueNames = getUniqueFilenames(state.conversations);
+        state.activeModalConvIndex = idx;
+        modalTitle.textContent = uniqueNames[idx];
+        modalPre.textContent = convertConversationToMarkdown(conv, getOptions());
+        previewModal.classList.add("open");
+        closeModalBtn.focus();
+      }
+
+      function closePreview() {
+        previewModal.classList.remove("open");
+        state.activeModalConvIndex = null;
+      }
+
+      // JSON-Datei verarbeiten
+      function handleFile(file) {
+        clearError();
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onerror = function () {
+          showError("Die Datei konnte nicht gelesen werden.");
+        };
+        reader.onload = function (e) {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            let convs = [];
+
+            if (Array.isArray(parsed)) {
+              convs = parsed;
+            } else if (parsed && typeof parsed === "object" && Array.isArray(parsed.chat_messages)) {
+              // Fallback für einzelnes Konversations-Objekt
+              convs = [parsed];
+            } else {
+              throw new Error("Die JSON-Struktur entspricht keinem Claude-Konversationsexport (erwartet wurde ein Array oder ein Objekt mit 'chat_messages').");
+            }
+
+            const validConvs = convs.filter((c) => c && typeof c === "object");
+            if (validConvs.length === 0) {
+              throw new Error("Die Datei enthält keine gültigen Konversationen.");
+            }
+
+            // Suchtext einmalig vorbereiten
+            for (const conv of validConvs) {
+              conv._searchText = buildSearchableText(conv);
+            }
+
+            // Neueste zuerst sortieren, falls Datumsangaben vorhanden sind
+            validConvs.sort((a, b) => {
+              const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+              const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+              return tb - ta;
+            });
+
+            state.fileName = file.name;
+            state.fileSize = file.size;
+            state.conversations = validConvs;
+
+            const totalMessages = validConvs.reduce(
+              (sum, c) => sum + (Array.isArray(c.chat_messages) ? c.chat_messages.length : 0),
+              0
+            );
+
+            loadedFileName.textContent = file.name;
+            statSize.textContent = formatBytes(file.size);
+            statConvs.textContent = validConvs.length.toLocaleString("de-DE");
+            statMessages.textContent = totalMessages.toLocaleString("de-DE");
+
+            searchInput.value = "";
+            dropzone.style.display = "none";
+            workspace.classList.add("visible");
+            renderList();
+            showToast(`${validConvs.length} Konversationen geladen`);
+          } catch (err) {
+            showError("Fehler beim Verarbeiten der JSON-Datei: " + err.message);
+          }
+        };
+        reader.readAsText(file, "UTF-8");
+      }
+
+      function resetApp() {
+        state.fileName = "";
+        state.fileSize = 0;
+        state.conversations = [];
+        state.filteredIndices = [];
+        fileInput.value = "";
+        searchInput.value = "";
+        clearError();
+        workspace.classList.remove("visible");
+        dropzone.style.display = "block";
+      }
+
+      // Event-Listener für Dropzone & Dateiauswahl
+      selectFileBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+
+      dropzone.addEventListener("click", () => fileInput.click());
+      dropzone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files[0]) {
+          handleFile(fileInput.files[0]);
+        }
+      });
+
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.add("dragover");
+        });
+      });
+
+      ["dragleave", "drop"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.remove("dragover");
+        });
+      });
+
+      dropzone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files[0]) {
+          handleFile(files[0]);
+        }
+      });
+
+      // Optionen & Filter
+      resetBtn.addEventListener("click", resetApp);
+      searchInput.addEventListener("input", renderList);
+
+      [optTimestamps, optFrontmatter, optExtras].forEach((checkbox) => {
+        checkbox.addEventListener("change", () => {
+          if (state.activeModalConvIndex !== null) {
+            modalPre.textContent = convertConversationToMarkdown(
+              state.conversations[state.activeModalConvIndex],
+              getOptions()
+            );
+          }
+        });
+      });
+
+      // Kombinierter Download
+      downloadCombinedBtn.addEventListener("click", () => {
+        const opts = getOptions();
+        const combined = state.conversations
+          .map((conv) => convertConversationToMarkdown(conv, opts))
+          .join("\n---\n\n");
+        const dateStr = new Date().toISOString().slice(0, 10);
+        triggerDownload(
+          new Blob([combined], { type: "text/markdown;charset=utf-8" }),
+          `claude-conversations_${dateStr}.md`
+        );
+        showToast("Kombinierte .md-Datei erstellt");
+      });
+
+      // ZIP-Download
+      downloadZipBtn.addEventListener("click", () => {
+        const opts = getOptions();
+        const uniqueNames = getUniqueFilenames(state.conversations);
+        const files = state.conversations.map((conv, i) => ({
+          name: uniqueNames[i],
+          content: convertConversationToMarkdown(conv, opts)
+        }));
+        const zipBlob = createZipBlob(files);
+        const dateStr = new Date().toISOString().slice(0, 10);
+        triggerDownload(zipBlob, `claude-markdown_${dateStr}.zip`);
+        showToast(`${files.length} Dateien als ZIP erstellt`);
+      });
+
+      // Modal-Steuerung
+      closeModalBtn.addEventListener("click", closePreview);
+      previewModal.addEventListener("click", (e) => {
+        if (e.target === previewModal) closePreview();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && previewModal.classList.contains("open")) {
+          closePreview();
+        }
+      });
+
+      copyModalBtn.addEventListener("click", () => {
+        const text = modalPre.textContent;
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("Markdown in die Zwischenablage kopiert");
+        } catch (err) {
+          showToast("Kopieren fehlgeschlagen");
+        }
+        document.body.removeChild(ta);
+      });
+
+      downloadModalBtn.addEventListener("click", () => {
+        if (state.activeModalConvIndex === null) return;
+        const uniqueNames = getUniqueFilenames(state.conversations);
+        const idx = state.activeModalConvIndex;
+        const md = modalPre.textContent;
+        triggerDownload(new Blob([md], { type: "text/markdown;charset=utf-8" }), uniqueNames[idx]);
+      });
+    })();
+  </script>
+</body>
+</html>
